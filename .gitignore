@@ -1,0 +1,9 @@
+# build output (the exe is published on GitHub Releases, not committed)
+*.exe
+build/
+dist/
+*.spec
+icon.ico
+
+__pycache__/
+*.pyc

@@ -1,0 +1,99 @@
+# Riot Account Switcher
+
+A small Windows tkinter app (single file: `riot_switcher.py`) for switching between Riot
+accounts (VALORANT / League of Legends). Each account signs in to the Riot Client once, and
+its session is then swapped in, so later switches need no typing.
+
+## How switching works
+1. Kill all Riot processes (`RIOT_PROCESSES` list, via `taskkill`).
+2. Copy the live session folder `%LOCALAPPDATA%\Riot Games\Riot Client\Data` into the
+   profile of the currently active account. The session lives in
+   `RiotGamesPrivateSettings.yaml` plus `Sessions\`. If no account is active, back it up to
+   `profiles\_backup_<timestamp>` instead.
+3. If the target account has a saved profile: copy it back over the live `Data` folder and
+   launch `RiotClientServices.exe` (with `--launch-product=valorant|league_of_legends
+   --launch-patchline=live` if a default game is set). If a login screen still appears
+   within `SESSION_CHECK_SECONDS`, the session has expired, so fall through to step 4.
+4. First sign-in or expired session: clear the live `Data`, launch, find the login form with
+   pywinauto (UIA backend, password field = Edit with `CurrentIsPassword`). If a password is
+   saved, type it, tick "Stay signed in" and press Enter. Otherwise the user logs in by hand.
+   When the form has been gone for about 4 seconds, copy `Data` into the account's profile.
+
+Captchas and 2FA are never automated. The user completes them in the client.
+
+## Where data is stored (outside this folder, so it survives code changes)
+- `%APPDATA%\RiotAccountSwitcher\accounts.json`: account list (`label`, `username`,
+  `game`), plus `active` (the signed-in username) and `client_path` (optional override).
+- `%APPDATA%\RiotAccountSwitcher\profiles\<sha1(username.lower())[:16]>\`: saved session
+  per account.
+- Passwords (optional): Windows Credential Manager via `keyring`, service name
+  `RiotAccountSwitcher`, keyed by username. Never write passwords to files.
+
+## Riot Client location
+Read from `C:\ProgramData\Riot Games\RiotClientInstalls.json` (`rc_default`). On this PC it
+is `C:\Riot Games\Riot Client\RiotClientServices.exe`.
+
+## Packaging: one exe
+- `build.bat` builds `RiotAccountSwitcher.exe` in this folder with PyInstaller (`--onefile
+  --windowed`). It first runs `make_icon.py` to draw `icon.ico` with Pillow, and bundles
+  the icon. The exe needs no Python on the target PC.
+- When run from anywhere else, the exe offers to install or update itself
+  (`maybe_install()`): it copies itself to `%LOCALAPPDATA%\Programs\RiotAccountSwitcher\`,
+  creates Desktop and Start menu shortcuts named `Riot Account Switcher.lnk`, then launches
+  the installed copy. It must launch that copy with `PYINSTALLER_RESET_ENVIRONMENT=1`,
+  otherwise the child reuses the parent's temp folder and dies.
+- `RiotAccountSwitcher.exe --selftest <file>` writes a check of keyring, pywinauto UIA,
+  win32com and the bundled icon to `<file>`. Run it after every build.
+- After changing the code: run `build.bat`, then run the new exe and choose Yes to update
+  the installed copy.
+
+## Updates via GitHub Releases
+- The public repo `LuKron55/riot-account-switcher` (`GITHUB_REPO`) holds the source on
+  `main`, plus the releases. This folder is a git clone of it. The exe, `build/`,
+  `dist/`, the spec file and `icon.ico` are gitignored (`make_icon.py` regenerates the
+  icon). `README.md` is the GitHub page. Its screenshots in `docs/` were taken with demo
+  accounts, never real ones.
+- The repo is public, so never commit anything personal (account names, local paths
+  beyond generic `%APPDATA%`-style ones, tokens).
+- On startup the exe calls `api.github.com/repos/<repo>/releases/latest`. If `tag_name`
+  (`vX.Y.Z`) is newer than `APP_VERSION` and the release has an asset named exactly
+  `RiotAccountSwitcher.exe`, it asks to update. The update downloads `<name>.new.exe`,
+  renames the running exe to `<name>.old.exe` (Windows allows renaming a running exe),
+  moves the new one into place, relaunches it and exits. The next launch deletes `.old.exe`.
+  A 404 (no releases yet) counts as "no update".
+- To publish: `powershell -ExecutionPolicy Bypass -File .\release.ps1 -Version 1.1.0 -Notes
+  "what changed"`. It bumps `APP_VERSION`, builds, self-tests, commits and pushes, then
+  runs `gh release create --target <commit>`. Versions must only go up. For code-only
+  changes with no release, commit and push as normal. Users only get changes through a
+  release.
+- The GitHub CLI is at `C:\Program Files\GitHub CLI\gh.exe` (it may not be on PATH),
+  signed in as LuKron55.
+- Test updates without publishing: build a copy with a lower `APP_VERSION` (e.g. 0.9.0)
+  and run it. It should offer the current release. Restore the version in the source
+  afterwards. In UI Automation, tk messageboxes appear nested under the app window, not
+  as top-level windows.
+- Released: v1.0.0 (first), v1.1.0 (dark mode, plus `cleanup_old_exe()` now runs before
+  the install prompt).
+- Unreleased: the bottom button row and status bar are packed first, so a short window
+  shrinks the list instead of cutting off the status bar.
+
+## Theme (dark mode)
+- `apply_theme(root, dark)`: light mode uses the native `vista` ttk theme. Dark mode
+  switches to `clam`, because vista can't be recoloured, and restyles it with the `DARK`
+  palette. Clam buttons get `width=-6` so the bottom button row still fits at 740px.
+- `set_dark_titlebar()` uses DwmSetWindowAttribute (attribute 20, or 19 on older
+  builds) and nudges the window size so the title bar repaints.
+- The choice is saved as `theme` (`"dark"`/`"light"`) in accounts.json. When it's unset,
+  the app follows Windows' `AppsUseLightTheme` setting. Messageboxes stay native (light).
+- To check the look without touching real data, patch `load_data`/`save_data` with demo
+  accounts and grab screenshots with `PIL.ImageGrab`.
+
+## Running from source
+- Python 3.12 is at `%LOCALAPPDATA%\Programs\Python\Python312` and may not be on PATH
+  (`python` may be the Microsoft Store stub). Call it by full path.
+- Dependencies: `requirements.txt` (`keyring`, `pywinauto`). For building, also
+  `pyinstaller` and `pillow`. All are installed.
+- Quick check after edits: `python -m py_compile riot_switcher.py`, then launch with
+  `pythonw.exe riot_switcher.py`. `run.bat` does the same.
+- A real switch can only be tested with the user's own accounts. Never enter credentials
+  yourself.
