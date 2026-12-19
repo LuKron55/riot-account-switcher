@@ -26,6 +26,7 @@
 - **Sign in once per account.** The app saves each account's "Stay signed in" session and swaps it in when you switch.
 - **Launch straight into a game.** Give each account a default game (VALORANT, League, or just the client).
 - **Optional auto-login.** Save a password and the app types it for you if Riot ever asks you to sign in again.
+- **tracker.gg stats in one click.** Add an account's Riot ID and open its VALORANT or League profile on tracker.gg.
 - **Dark and light mode.** It follows your Windows setting, or you can pick one yourself.
 - **Automatic updates.** The app tells you when a new version is out and updates itself in one click.
 - **No install needed.** It's a single `.exe` that installs itself if you want it to.
@@ -49,7 +50,8 @@ somewhere unusual, use **Client path…** to point to `RiotClientServices.exe`.
 ## How to use it
 
 1. Click **Add** and enter a nickname, your Riot username and a default game.
-   The password is optional (see [Security](#security-and-privacy)).
+   The password and Riot ID are optional (see [Security](#security-and-privacy) and
+   [tracker.gg stats](#trackergg-stats-optional)).
 
    <img src="docs/add-account.png" width="340" alt="Add account dialog">
 
@@ -60,6 +62,18 @@ somewhere unusual, use **Client path…** to point to `RiotClientServices.exe`.
 
 The **●** marks the account that's signed in right now. **Forget session** makes an account
 sign in again next time. **↑ / ↓** change the order of the list.
+
+### tracker.gg stats (optional)
+
+Select an account and click **📊 tracker.gg** to open its stats page in your browser.
+
+- The first time, the app asks for the account's **Riot ID**, the in-game name shown as
+  `Name#TAG`. You can also add it any time with **Edit**.
+- Accounts whose default game is **League of Legends** open their League profile. Pick
+  the account's **League region** (NA, EUW, …) in the same window. All other accounts
+  open their VALORANT profile.
+- If tracker.gg says the profile is private, sign in once on
+  [tracker.gg](https://tracker.gg/valorant) with that Riot account to make it public.
 
 <details>
 <summary><b>What happens when you switch?</b></summary>
@@ -84,7 +98,7 @@ saved password, or waits for you to do it, and saves the new session.
   encrypted to your Windows account. It is never written to a file.
 - **Sessions and your account list** stay on your PC, in `%APPDATA%\RiotAccountSwitcher`.
 - **Nothing is sent anywhere.** The only network request the app makes is checking this
-  repo's releases for updates.
+  repo's releases for updates. The tracker.gg button just opens a link in your browser.
 - **Captchas and 2FA codes** are never automated. If Riot asks for one, you enter it yourself.
 
 ## Troubleshooting
@@ -95,6 +109,7 @@ saved password, or waits for you to do it, and saves the new session.
 | "Couldn't find the Riot Client login screen" | The Riot Client may be updating. Wait for it to finish, then switch again. |
 | Session column says "Sign in once" after logging in | "Stay signed in" wasn't ticked, so Riot didn't save a session. Switch again and tick it. |
 | "Couldn't find RiotClientServices.exe" | Use **Client path…** and select it, usually in `C:\Riot Games\Riot Client\`. |
+| tracker.gg shows the wrong player or no profile | Check the Riot ID with **Edit**, including the part after `#`. For League, check the region too. |
 
 ## Uninstall
 

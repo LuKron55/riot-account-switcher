@@ -27,7 +27,9 @@ import threading
 import time
 import tkinter as tk
 import urllib.error
+import urllib.parse
 import urllib.request
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -62,6 +64,31 @@ GAMES = {
     "VALORANT": "valorant",
     "League of Legends": "league_of_legends",
 }
+
+# region codes tracker.gg uses in League profile links
+LOL_REGIONS = ["NA", "EUW", "EUNE", "KR", "BR", "LAN", "LAS", "OCE", "TR", "RU", "JP",
+               "ME", "PH", "SG", "TH", "TW", "VN"]
+
+
+def normalize_riot_id(text):
+    """'Name #TAG ' -> 'Name#TAG'; '' -> ''; anything that isn't Name#TAG -> None."""
+    text = text.strip()
+    if not text:
+        return ""
+    name, sep, tag = text.rpartition("#")
+    name, tag = name.strip(), tag.strip()
+    if not sep or not name or not tag or len(name) > 16 or len(tag) > 5 or " " in tag:
+        return None
+    return f"{name}#{tag}"
+
+
+def tracker_url(account):
+    """tracker.gg profile link for the account's Riot ID (League if that's its game, else VALORANT)."""
+    riot_id = urllib.parse.quote(account["riot_id"], safe="")  # '#' -> %23, spaces -> %20
+    if account.get("game") == "League of Legends":
+        return f"https://tracker.gg/lol/profile/riot/{account.get('region') or 'EUW'}/{riot_id}/overview"
+    return f"https://tracker.gg/valorant/profile/riot/{riot_id}/overview"
+
 
 CLIENT_WINDOW_TIMEOUT = 60    # seconds to wait for the Riot Client window
 SESSION_CHECK_SECONDS = 12    # after the window shows, how long to watch for a login screen
@@ -451,8 +478,17 @@ def apply_theme(root, dark):
 
 # --------------------------------------------------------------------------- UI
 
+def account_record(r):
+    """The fields of an AccountDialog result that are saved in accounts.json."""
+    rec = {"label": r["label"], "username": r["username"], "game": r["game"]}
+    if r.get("riot_id"):
+        rec["riot_id"] = r["riot_id"]
+        rec["region"] = r.get("region") or "EUW"
+    return rec
+
+
 class AccountDialog(tk.Toplevel):
-    def __init__(self, parent, title, account=None):
+    def __init__(self, parent, title, account=None, focus_riot_id=False):
         super().__init__(parent)
         self.title(title)
         self.resizable(False, False)
@@ -467,6 +503,8 @@ class AccountDialog(tk.Toplevel):
         self.username = tk.StringVar(value=account.get("username", ""))
         self.password = tk.StringVar()
         self.game = tk.StringVar(value=account.get("game", "VALORANT"))
+        self.riot_id = tk.StringVar(value=account.get("riot_id", ""))
+        self.region = tk.StringVar(value=account.get("region", "EUW"))
 
         ttk.Label(frm, text="Nickname").grid(row=0, column=0, sticky="w", pady=3)
         ttk.Entry(frm, textvariable=self.label, width=32).grid(row=0, column=1, pady=3)
@@ -482,8 +520,21 @@ class AccountDialog(tk.Toplevel):
         ttk.Combobox(frm, textvariable=self.game, values=list(GAMES), state="readonly",
                      width=29).grid(row=4, column=1, pady=3)
 
+        # optional: Riot ID for the tracker.gg button
+        ttk.Separator(frm).grid(row=5, column=0, columnspan=2, sticky="ew", pady=(10, 6))
+        ttk.Label(frm, text="Riot ID (optional)").grid(row=6, column=0, sticky="w", pady=3)
+        riot_entry = ttk.Entry(frm, textvariable=self.riot_id, width=32)
+        riot_entry.grid(row=6, column=1, pady=3)
+        ttk.Label(frm, text="your in-game name, like Name#TAG -\nused for the tracker.gg stats button",
+                  style="Muted.TLabel").grid(row=7, column=1, sticky="w")
+        ttk.Label(frm, text="League region").grid(row=8, column=0, sticky="w", pady=3)
+        ttk.Combobox(frm, textvariable=self.region, values=LOL_REGIONS, state="readonly",
+                     width=29).grid(row=8, column=1, pady=3)
+        ttk.Label(frm, text="only needed for League stats", style="Muted.TLabel").grid(
+            row=9, column=1, sticky="w")
+
         btns = ttk.Frame(frm)
-        btns.grid(row=5, column=0, columnspan=2, pady=(10, 0), sticky="e")
+        btns.grid(row=10, column=0, columnspan=2, pady=(10, 0), sticky="e")
         ttk.Button(btns, text="Save", command=self._ok).pack(side="right", padx=(6, 0))
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right")
 
@@ -492,7 +543,7 @@ class AccountDialog(tk.Toplevel):
         dark = getattr(parent, "dark", False)
         self.configure(bg=DARK["bg"] if dark else parent.cget("bg"))
         set_dark_titlebar(self, dark)
-        user_entry.focus_set()
+        (riot_entry if focus_riot_id else user_entry).focus_set()
         self.grab_set()
         self.wait_window()
 
@@ -501,11 +552,18 @@ class AccountDialog(tk.Toplevel):
         if not username:
             messagebox.showwarning(APP_NAME, "Username is required.", parent=self)
             return
+        riot_id = normalize_riot_id(self.riot_id.get())
+        if riot_id is None:
+            messagebox.showwarning(APP_NAME, "Riot ID should look like Name#TAG "
+                                             "(or leave it blank).", parent=self)
+            return
         self.result = {
             "label": self.label.get().strip() or username,
             "username": username,
             "game": self.game.get(),
             "password": self.password.get(),
+            "riot_id": riot_id,
+            "region": self.region.get(),
         }
         self.destroy()
 
@@ -528,6 +586,7 @@ class App(tk.Tk):
                             "Each account only needs to sign in once.").pack(side="left")
         self.theme_btn = ttk.Button(top, command=self.toggle_theme)
         self.theme_btn.pack(side="right")
+        ttk.Button(top, text="📊  tracker.gg", command=self.open_tracker).pack(side="right", padx=6)
 
         mid = ttk.Frame(self, padding=10)
         mid.pack(fill="both", expand=True)
@@ -695,18 +754,18 @@ class App(tk.Tk):
             messagebox.showwarning(APP_NAME, "That username is already in the list.")
             return
         set_password(r["username"], r["password"])
-        self.data["accounts"].append({"label": r["label"], "username": r["username"], "game": r["game"]})
+        self.data["accounts"].append(account_record(r))
         save_data(self.data)
         self.refresh(len(self.data["accounts"]) - 1)
 
-    def edit(self):
+    def edit(self, focus_riot_id=False):
         i = self.selected_index()
         if i is None or self._guard():
-            return
+            return False
         acc = self.data["accounts"][i]
-        dlg = AccountDialog(self, "Edit account", acc)
+        dlg = AccountDialog(self, "Edit account", acc, focus_riot_id=focus_riot_id)
         if not dlg.result:
-            return
+            return False
         r = dlg.result
         old, new = acc["username"], r["username"]
         if new != old:
@@ -720,9 +779,29 @@ class App(tk.Tk):
                 self.data["active"] = new
         else:
             set_password(new, r["password"])
-        self.data["accounts"][i] = {"label": r["label"], "username": new, "game": r["game"]}
+        self.data["accounts"][i] = account_record(r)
         save_data(self.data)
         self.refresh(i)
+        return True
+
+    def open_tracker(self):
+        i = self.selected_index()
+        if i is None:
+            messagebox.showinfo(APP_NAME, "Select an account first.")
+            return
+        acc = self.data["accounts"][i]
+        if not acc.get("riot_id"):
+            if not messagebox.askyesno(
+                    APP_NAME, f"'{acc['label']}' has no Riot ID yet.\n\n"
+                              "Add its in-game name (like Name#TAG) to open its tracker.gg page?"):
+                return
+            if not self.edit(focus_riot_id=True):
+                return
+            acc = self.data["accounts"][i]
+            if not acc.get("riot_id"):
+                return
+        webbrowser.open(tracker_url(acc))
+        self.status_var.set(f"Opened tracker.gg for {acc['riot_id']}.")
 
     def remove(self):
         i = self.selected_index()

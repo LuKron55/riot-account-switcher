@@ -10,7 +10,8 @@ Needs git and the GitHub CLI (gh), signed in with `gh auth login`.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Version,
-    [string]$Notes = ""
+    [string]$Notes = "",
+    [string]$CommitTrailer = ""   # optional extra last paragraph for the release commit
 )
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -49,7 +50,9 @@ if (-not (Test-Path $git)) { throw "Git not found. Install it: winget install -e
 & $git add -A
 & $git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) {
-    & $git commit -m "Release v$Version" -m $Notes
+    $msg = @("-m", "Release v$Version", "-m", $Notes)
+    if ($CommitTrailer) { $msg += @("-m", $CommitTrailer) }
+    & $git commit @msg
     if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
 }
 & $git push origin HEAD

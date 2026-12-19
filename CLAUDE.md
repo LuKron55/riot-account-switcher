@@ -23,7 +23,9 @@ Captchas and 2FA are never automated. The user completes them in the client.
 
 ## Where data is stored (outside this folder, so it survives code changes)
 - `%APPDATA%\RiotAccountSwitcher\accounts.json`: account list (`label`, `username`,
-  `game`), plus `active` (the signed-in username) and `client_path` (optional override).
+  `game`, plus optional `riot_id` (`Name#TAG`) and `region` (League region code) for
+  tracker.gg), plus `active` (the signed-in username), `client_path` (optional override)
+  and `theme`. `account_record()` decides which dialog fields are saved.
 - `%APPDATA%\RiotAccountSwitcher\profiles\<sha1(username.lower())[:16]>\`: saved session
   per account.
 - Passwords (optional): Windows Credential Manager via `keyring`, service name
@@ -73,9 +75,20 @@ is `C:\Riot Games\Riot Client\RiotClientServices.exe`.
   afterwards. In UI Automation, tk messageboxes appear nested under the app window, not
   as top-level windows.
 - Released: v1.0.0 (first), v1.1.0 (dark mode, plus `cleanup_old_exe()` now runs before
-  the install prompt).
-- Unreleased: the bottom button row and status bar are packed first, so a short window
-  shrinks the list instead of cutting off the status bar.
+  the install prompt), v1.2.0 (tracker.gg button, and the bottom rows are packed first so a
+  short window shrinks the list instead of cutting off the status bar).
+
+## tracker.gg button
+- "📊 tracker.gg" (top bar) opens `tracker_url(account)` with `webbrowser.open`:
+  `https://tracker.gg/valorant/profile/riot/<Name%23TAG>/overview`, or for accounts whose
+  game is League, `https://tracker.gg/lol/profile/riot/<REGION>/<Name%23TAG>/overview`.
+  The Riot ID is encoded with `urllib.parse.quote(safe="")`.
+- With no `riot_id`, it asks, then opens Edit with focus on the Riot ID field
+  (`edit(focus_riot_id=True)`, which returns True when saved).
+  `normalize_riot_id()` accepts `Name#TAG` (name up to 16 chars, tag up to 5 with no
+  spaces) or blank.
+- To test without a browser or real data, patch `webbrowser.open`, `load_data`/`save_data`
+  and `messagebox.askyesno`, and drive the dialog with `after()`.
 
 ## Theme (dark mode)
 - `apply_theme(root, dark)`: light mode uses the native `vista` ttk theme. Dark mode
