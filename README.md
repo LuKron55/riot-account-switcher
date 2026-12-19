@@ -13,6 +13,7 @@
   <a href="https://github.com/LuKron55/riot-account-switcher/releases/latest"><img src="https://img.shields.io/github/v/release/LuKron55/riot-account-switcher?label=download&color=d63238" alt="Download"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue" alt="Windows 10 | 11">
   <a href="https://github.com/LuKron55/riot-account-switcher/releases"><img src="https://img.shields.io/github/downloads/LuKron55/riot-account-switcher/total?color=555" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
 <p align="center">
@@ -119,6 +120,11 @@ python riot_switcher.py      # run from source
 | `build.bat` | Builds the single-file exe with PyInstaller |
 | `make_icon.py` | Draws the app icon |
 | `release.ps1` | Builds, tests and publishes a new GitHub release |
+
+## License
+
+[MIT](LICENSE). You're free to use, change and share this code. Keep the license notice
+in any copies.
 
 ## Disclaimer
 
