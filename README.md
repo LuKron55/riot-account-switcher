@@ -26,6 +26,7 @@
 - **Sign in once per account.** The app saves each account's "Stay signed in" session and swaps it in when you switch.
 - **Launch straight into a game.** Give each account a default game (VALORANT, League, or just the client).
 - **Optional auto-login.** Save a password and the app types it for you if Riot ever asks you to sign in again.
+- **VALORANT store checker.** See today's skins, the Night Market and your wallet in a clean window.
 - **tracker.gg stats in one click.** Add an account's Riot ID and open its VALORANT or League profile on tracker.gg.
 - **Dark and light mode.** It follows your Windows setting, or you can pick one yourself.
 - **Automatic updates.** The app tells you when a new version is out and updates itself in one click.
@@ -63,6 +64,22 @@ somewhere unusual, use **Client path…** to point to `RiotClientServices.exe`.
 The **●** marks the account that's signed in right now. **Forget session** makes an account
 sign in again next time. **↑ / ↓** change the order of the list.
 
+### VALORANT store
+
+Click **🛒 Store** to see the daily store of the account that's **signed in to the Riot
+Client right now**: today's four skins with prices and rarity, the Night Market with its
+discounts when it's on, how long until each one refreshes, and your VP, Radianite and
+Kingdom Credits. Press **Refresh** (or F5) after switching accounts to see the new account's store.
+
+<p align="center">
+  <img src="docs/store.png" width="740" alt="VALORANT store window">
+</p>
+
+- The Riot Client has to be running and signed in. Switching to an account in the app does both.
+- An account that has never played VALORANT has no store yet.
+- The store comes from the same servers the game uses, which aren't an official public
+  API. If Riot changes them, the store window may stop working until the app is updated.
+
 ### tracker.gg stats (optional)
 
 Select an account and click **📊 tracker.gg** to open its stats page in your browser.
@@ -97,8 +114,13 @@ saved password, or waits for you to do it, and saves the new session.
 - **Passwords are optional.** If you save one, it goes in **Windows Credential Manager**,
   encrypted to your Windows account. It is never written to a file.
 - **Sessions and your account list** stay on your PC, in `%APPDATA%\RiotAccountSwitcher`.
-- **Nothing is sent anywhere.** The only network request the app makes is checking this
-  repo's releases for updates. The tracker.gg button just opens a link in your browser.
+- **Your data stays private.** The app only goes online to check this repo for updates
+  and, when you open the store, to fetch it:
+  - **Riot's own servers** provide the store and wallet. They're reached with the Riot
+    Client's login, which the app borrows while the store loads and never saves.
+  - **[valorant-api.com](https://valorant-api.com)** provides skin names and pictures,
+    which are cached on your PC.
+  - **The tracker.gg button** just opens a link in your browser.
 - **Captchas and 2FA codes** are never automated. If Riot asks for one, you enter it yourself.
 
 ## Troubleshooting
@@ -109,6 +131,7 @@ saved password, or waits for you to do it, and saves the new session.
 | "Couldn't find the Riot Client login screen" | The Riot Client may be updating. Wait for it to finish, then switch again. |
 | Session column says "Sign in once" after logging in | "Stay signed in" wasn't ticked, so Riot didn't save a session. Switch again and tick it. |
 | "Couldn't find RiotClientServices.exe" | Use **Client path…** and select it, usually in `C:\Riot Games\Riot Client\`. |
+| Store says "The Riot Client isn't running/signed in" | Switch to an account (or open the Riot Client and sign in), then press **Refresh**. |
 | tracker.gg shows the wrong player or no profile | Check the Riot ID with **Edit**, including the part after `#`. For League, check the region too. |
 
 ## Uninstall
@@ -131,7 +154,8 @@ python riot_switcher.py      # run from source
 
 | File | What it is |
 | --- | --- |
-| `riot_switcher.py` | The whole app (tkinter UI, session swapping, auto-login, updater) |
+| `riot_switcher.py` | The main app (tkinter UI, session swapping, auto-login, updater) |
+| `store.py` | The VALORANT store window |
 | `build.bat` | Builds the single-file exe with PyInstaller |
 | `make_icon.py` | Draws the app icon |
 | `release.ps1` | Builds, tests and publishes a new GitHub release |

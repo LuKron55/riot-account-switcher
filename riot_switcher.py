@@ -582,11 +582,12 @@ class App(tk.Tk):
 
         top = ttk.Frame(self, padding=(10, 10, 10, 0))
         top.pack(fill="x")
-        ttk.Label(top, text="Double-click an account to switch to it. "
-                            "Each account only needs to sign in once.").pack(side="left")
+        ttk.Label(top, text="Double-click an account to switch to it.").pack(side="left")
         self.theme_btn = ttk.Button(top, command=self.toggle_theme)
         self.theme_btn.pack(side="right")
         ttk.Button(top, text="📊  tracker.gg", command=self.open_tracker).pack(side="right", padx=6)
+        ttk.Button(top, text="🛒  Store", command=self.open_store).pack(side="right")
+        self.store_win = None
 
         mid = ttk.Frame(self, padding=10)
         mid.pack(fill="both", expand=True)
@@ -783,6 +784,20 @@ class App(tk.Tk):
         save_data(self.data)
         self.refresh(i)
         return True
+
+    def open_store(self):
+        """VALORANT store of whoever is signed in to the Riot Client (see store.py)."""
+        if self.store_win is not None and self.store_win.winfo_exists():
+            self.store_win.deiconify()
+            self.store_win.lift()
+            self.store_win.focus_force()
+            self.store_win.refresh()
+            return
+        import store
+        icon = resource_path("icon.ico")
+        self.store_win = store.StoreWindow(self, self.dark, DATA_DIR / "cache",
+                                           set_titlebar=set_dark_titlebar,
+                                           icon=str(icon) if icon.exists() else None)
 
     def open_tracker(self):
         i = self.selected_index()
@@ -1066,6 +1081,9 @@ def self_test(out_file):
         lines.append(f"uia windows found: {len(Desktop(backend='uia').windows())}")
         import win32com.client  # noqa: F401
         lines.append(f"icon bundled: {resource_path('icon.ico').exists()}")
+        import store  # noqa: F401
+        from PIL import Image, ImageTk  # noqa: F401 - store window pictures
+        lines.append("store module + Pillow ImageTk: ok")
         lines.append(f"version: {APP_VERSION}, repo: {GITHUB_REPO or '(none)'}")
         with _http("https://api.github.com/rate_limit", 10) as r:
             lines.append(f"https to github: {r.status}")

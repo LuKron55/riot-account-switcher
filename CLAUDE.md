@@ -1,6 +1,6 @@
 # Riot Account Switcher
 
-A small Windows tkinter app (single file: `riot_switcher.py`) for switching between Riot
+A small Windows tkinter app (`riot_switcher.py`, plus `store.py` for the store window) for switching between Riot
 accounts (VALORANT / League of Legends). Each account signs in to the Riot Client once, and
 its session is then swapped in, so later switches need no typing.
 
@@ -77,6 +77,39 @@ is `C:\Riot Games\Riot Client\RiotClientServices.exe`.
 - Released: v1.0.0 (first), v1.1.0 (dark mode, plus `cleanup_old_exe()` now runs before
   the install prompt), v1.2.0 (tracker.gg button, and the bottom rows are packed first so a
   short window shrinks the list instead of cutting off the status bar).
+- v1.3.0: the VALORANT store window (`store.py`).
+
+## VALORANT store window (`store.py`)
+- "🛒 Store" (top bar) runs `App.open_store()`, which opens one `store.StoreWindow`
+  (a Toplevel, not a separate process). Clicking again lifts and refreshes it. It shows
+  the account signed in to the Riot Client right now. The data loads in a thread, and
+  `ImageTk` photos are made on the main thread.
+- Data flow in `fetch_store()`:
+  - Read the lockfile at `%LOCALAPPDATA%\Riot Games\Riot Client\Config\lockfile`
+    (`name:pid:port:password:proto`), then call the local API with Basic `riot:<password>`
+    and a self-signed certificate (verification is off for 127.0.0.1 only).
+  - Local endpoints: `/entitlements/v1/token` (accessToken, entitlements token,
+    subject=puuid), `/player-account/aliases/v1/active` (Riot ID) and
+    `/rso-auth/v1/authorization/id-token`.
+  - Shard: PUT `riot-geo.pas.si.riotgames.com/pas/v1/product/valorant` with
+    `{"id_token"}` gives `affinities.live` (latam/br use the `na` pd shard).
+  - Store: POST `pd.<shard>.a.pvp.net/store/v3/storefront/<puuid>` with body `{}`. Wallet:
+    GET `/store/v1/wallet/<puuid>`. Headers: Bearer access token,
+    `X-Riot-Entitlements-JWT`, `X-Riot-ClientPlatform` (base64 JSON),
+    `X-Riot-ClientVersion` (from valorant-api.com `/v1/version`).
+  - Offers: `SkinsPanelLayout.SingleItemStoreOffers[].Rewards[0].ItemID` (a skin
+    *level* uuid) and `Cost[VP]`. Night Market: `BonusStore.BonusStoreOffers[]`
+    (`DiscountCosts`, `DiscountPercent`).
+- `Catalog` caches valorant-api.com skins, tiers and currencies in
+  `%APPDATA%\RiotAccountSwitcher\cache\skins.json`. It re-downloads after 7 days or
+  when an offer's level uuid is missing. Pictures are cached in `cache\img\<uuid>.png`.
+  Currency icons are white, so `tint()` darkens them in light mode.
+- Tokens are never saved or logged. The store endpoints are unofficial, so Riot can
+  change them.
+- To test against the live client, open `StoreWindow` on a hidden root and screenshot
+  it. README screenshots must replace `riot_id` and `wallet` with made-up values.
+  Pillow is a runtime dependency now (requirements.txt), and the self-test checks
+  `store` + `ImageTk`.
 
 ## tracker.gg button
 - "📊 tracker.gg" (top bar) opens `tracker_url(account)` with `webbrowser.open`:
