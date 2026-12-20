@@ -568,13 +568,50 @@ class AccountDialog(tk.Toplevel):
         self.destroy()
 
 
+class Tooltip:
+    """A small hint that appears when the mouse rests on a widget."""
+
+    def __init__(self, widget, text, delay=600):
+        self.widget, self.text, self.delay = widget, text, delay
+        self.tip = None
+        self.job = None
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+
+    def _schedule(self, _e=None):
+        self._hide()
+        self.job = self.widget.after(self.delay, self._show)
+
+    def _show(self):
+        if self.tip or not self.widget.winfo_exists():
+            return
+        dark = getattr(self.widget.winfo_toplevel(), "dark", False)
+        x = self.widget.winfo_rootx() + 8
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        self.tip = tk.Toplevel(self.widget)
+        self.tip.overrideredirect(True)
+        self.tip.geometry(f"+{x}+{y}")
+        tk.Label(self.tip, text=self.text, justify="left", padx=8, pady=4,
+                 bg="#2b2d31" if dark else "#ffffe8", fg="#e6e6e6" if dark else "#202124",
+                 relief="solid", borderwidth=1).pack()
+
+    def _hide(self, _e=None):
+        if self.job:
+            self.widget.after_cancel(self.job)
+            self.job = None
+        if self.tip:
+            self.tip.destroy()
+            self.tip = None
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f"{APP_NAME}  v{APP_VERSION}")
-        self.geometry("740x400")
         self.minsize(520, 300)
         self.data = load_data()
+        self.geometry(self._saved_geometry() or "740x400")
         self.busy = False
         theme = self.data.get("theme")
         self.dark = system_prefers_dark() if theme is None else theme == "dark"
@@ -582,12 +619,18 @@ class App(tk.Tk):
 
         top = ttk.Frame(self, padding=(10, 10, 10, 0))
         top.pack(fill="x")
+        self.top = top
         ttk.Label(top, text="Double-click an account to switch to it.").pack(side="left")
         self.theme_btn = ttk.Button(top, command=self.toggle_theme)
         self.theme_btn.pack(side="right")
-        ttk.Button(top, text="📊  tracker.gg", command=self.open_tracker).pack(side="right", padx=6)
-        ttk.Button(top, text="🛒  Store", command=self.open_store).pack(side="right")
+        tracker_btn = ttk.Button(top, text="📊  tracker.gg", command=self.open_tracker)
+        tracker_btn.pack(side="right", padx=6)
+        store_btn = ttk.Button(top, text="🛒  Store", command=self.open_store)
+        store_btn.pack(side="right")
         self.store_win = None
+        Tooltip(store_btn, "VALORANT store of the account signed in to the Riot Client")
+        Tooltip(tracker_btn, "Open the selected account's stats on tracker.gg")
+        Tooltip(self.theme_btn, "Switch between dark and light mode")
 
         mid = ttk.Frame(self, padding=10)
         mid.pack(fill="both", expand=True)
@@ -610,16 +653,32 @@ class App(tk.Tk):
         btns.pack(fill="x")
         self.switch_btn = ttk.Button(btns, text="▶  Switch", command=self.switch)
         self.switch_btn.pack(side="left")
-        ttk.Button(btns, text="Add", command=self.add).pack(side="left", padx=(12, 0))
-        ttk.Button(btns, text="Edit", command=self.edit).pack(side="left", padx=4)
-        ttk.Button(btns, text="Remove", command=self.remove).pack(side="left")
-        ttk.Button(btns, text="Forget session", command=self.forget).pack(side="left", padx=4)
-        ttk.Button(btns, text="↑", width=3, command=lambda: self.move(-1)).pack(side="left", padx=(8, 0))
-        ttk.Button(btns, text="↓", width=3, command=lambda: self.move(1)).pack(side="left", padx=2)
+        add_btn = ttk.Button(btns, text="Add", command=self.add)
+        add_btn.pack(side="left", padx=(12, 0))
+        edit_btn = ttk.Button(btns, text="Edit", command=self.edit)
+        edit_btn.pack(side="left", padx=4)
+        remove_btn = ttk.Button(btns, text="Remove", command=self.remove)
+        remove_btn.pack(side="left")
+        forget_btn = ttk.Button(btns, text="Forget session", command=self.forget)
+        forget_btn.pack(side="left", padx=4)
+        up_btn = ttk.Button(btns, text="↑", width=3, command=lambda: self.move(-1))
+        up_btn.pack(side="left", padx=(8, 0))
+        down_btn = ttk.Button(btns, text="↓", width=3, command=lambda: self.move(1))
+        down_btn.pack(side="left", padx=2)
         self.update_btn = ttk.Button(btns, text="Check for updates",
                                      command=lambda: self.check_updates(manual=True))
         self.update_btn.pack(side="right")
-        ttk.Button(btns, text="Client path…", command=self.pick_client).pack(side="right", padx=4)
+        client_btn = ttk.Button(btns, text="Client path…", command=self.pick_client)
+        client_btn.pack(side="right", padx=4)
+        for widget, tip in ((self.switch_btn, "Switch to the selected account  (Enter / double-click)"),
+                            (add_btn, "Add an account  (Ctrl+N)"),
+                            (edit_btn, "Edit the selected account  (F2)"),
+                            (remove_btn, "Remove the selected account  (Delete)"),
+                            (forget_btn, "Make the selected account sign in again next time"),
+                            (up_btn, "Move up  (Ctrl+Up)"), (down_btn, "Move down  (Ctrl+Down)"),
+                            (client_btn, "Choose where RiotClientServices.exe is"),
+                            (self.update_btn, "Look for a newer version on GitHub")):
+            Tooltip(widget, tip)
 
         self.status_var = tk.StringVar(value="Ready.")
         status = ttk.Label(self, textvariable=self.status_var, relief="sunken", anchor="w",
@@ -628,21 +687,80 @@ class App(tk.Tk):
         status.pack(fill="x", side="bottom", before=top)
         btns.pack(fill="x", side="bottom", before=top)
 
+        self.bind("<Control-n>", lambda e: self.add())
+        self.bind("<F2>", lambda e: self.edit())
+        self.bind("<Control-Up>", lambda e: self.move(-1))
+        self.bind("<Control-Down>", lambda e: self.move(1))
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        import extras
+        self.extras = extras.Extras(self, self._extras_changed)
+
+        self._style_rows()
         self.refresh()
+        self.show_summary()
         self._update_theme_button()
         self.after(10, lambda: set_dark_titlebar(self, self.dark))
         self.after(1500, self.check_updates)
+
+    # ---- window
+    def _saved_geometry(self):
+        import re
+        m = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", self.data.get("window") or "")
+        if not m:
+            return None
+        w, h, x, y = map(int, m.groups())
+        vx, vy = self.winfo_vrootx(), self.winfo_vrooty()
+        vw, vh = self.winfo_screenwidth(), self.winfo_screenheight()
+        try:  # whole virtual desktop (all monitors)
+            vx, vy = ctypes.windll.user32.GetSystemMetrics(76), ctypes.windll.user32.GetSystemMetrics(77)
+            vw, vh = ctypes.windll.user32.GetSystemMetrics(78), ctypes.windll.user32.GetSystemMetrics(79)
+        except Exception:  # noqa: BLE001
+            pass
+        if w < 520 or h < 300 or not (vx - w + 80 <= x <= vx + vw - 80 and vy <= y <= vy + vh - 60):
+            return None   # off-screen (e.g. a monitor was unplugged)
+        return f"{w}x{h}+{x}+{y}"
+
+    def on_close(self):
+        if self.state() == "normal":
+            self.data["window"] = self.geometry()
+            save_data(self.data)
+        self.destroy()
+
+    def show_summary(self):
+        accs = self.data["accounts"]
+        if not accs:
+            self.status_var.set("No accounts yet - click Add (Ctrl+N) to add your first one.")
+            return
+        saved = sum(1 for a in accs if has_session(a["username"]))
+        self.status_var.set(f"{len(accs)} account{'s' if len(accs) != 1 else ''}  ·  "
+                            f"{saved} with a saved session")
+
+    def _style_rows(self):
+        """Subtle zebra stripes for the account list."""
+        self.tree.tag_configure("odd", background="#26282d" if self.dark else "#f4f5f7")
+        self.tree.tag_configure("even", background=DARK["field"] if self.dark else "#ffffff")
+
+    def _extras_changed(self, light):
+        dark = False if light else self.dark
+        apply_theme(self, dark)
+        set_dark_titlebar(self, dark)
+        saved, self.dark = self.dark, dark
+        self._style_rows()
+        self.dark = saved
 
     # ---- theme
     def _update_theme_button(self):
         self.theme_btn.configure(text="☀  Light mode" if self.dark else "☾  Dark mode")
 
     def toggle_theme(self):
+        self.extras.stop()
         self.dark = not self.dark
         self.data["theme"] = "dark" if self.dark else "light"
         save_data(self.data)
         apply_theme(self, self.dark)
         set_dark_titlebar(self, self.dark)
+        self._style_rows()
         self._update_theme_button()
 
     # ---- updates
@@ -723,7 +841,7 @@ class App(tk.Tk):
         for i, a in enumerate(self.data["accounts"]):
             active = "●" if a["username"] == self.data.get("active") else ""
             session = "Saved" if has_session(a["username"]) else "Sign in once"
-            self.tree.insert("", "end", iid=str(i),
+            self.tree.insert("", "end", iid=str(i), tags=("odd" if i % 2 else "even",),
                              values=(active, a["label"], a["username"], a.get("game", ""), session))
         if select_index is not None and self.data["accounts"]:
             iid = str(max(0, min(select_index, len(self.data["accounts"]) - 1)))
@@ -758,6 +876,7 @@ class App(tk.Tk):
         self.data["accounts"].append(account_record(r))
         save_data(self.data)
         self.refresh(len(self.data["accounts"]) - 1)
+        self.show_summary()
 
     def edit(self, focus_riot_id=False):
         i = self.selected_index()
@@ -832,6 +951,7 @@ class App(tk.Tk):
         del self.data["accounts"][i]
         save_data(self.data)
         self.refresh(i)
+        self.show_summary()
 
     def forget(self):
         i = self.selected_index()
@@ -845,6 +965,7 @@ class App(tk.Tk):
                 self.data["active"] = None  # don't re-save the live session into it
                 save_data(self.data)
             self.refresh(i)
+            self.show_summary()
 
     def move(self, delta):
         i = self.selected_index()
@@ -1084,6 +1205,8 @@ def self_test(out_file):
         import store  # noqa: F401
         from PIL import Image, ImageTk  # noqa: F401 - store window pictures
         lines.append("store module + Pillow ImageTk: ok")
+        import extras  # noqa: F401
+        lines.append("extras module: ok")
         lines.append(f"version: {APP_VERSION}, repo: {GITHUB_REPO or '(none)'}")
         with _http("https://api.github.com/rate_limit", 10) as r:
             lines.append(f"https to github: {r.status}")

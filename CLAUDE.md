@@ -78,6 +78,14 @@ is `C:\Riot Games\Riot Client\RiotClientServices.exe`.
   the install prompt), v1.2.0 (tracker.gg button, and the bottom rows are packed first so a
   short window shrinks the list instead of cutting off the status bar).
 - v1.3.0: the VALORANT store window (`store.py`).
+- v1.3.1: tooltips, keyboard shortcuts (Ctrl+N, F2, Ctrl+Up/Down), zebra rows, an
+  account summary in the status bar, and the window remembers its size/position
+  (`window` in accounts.json). Also `extras.py` (not in the README or release notes, on
+  purpose): typing a word with no text box focused starts a mode. `meko` = loud pink
+  Comic Sans theme with floating hearts; `stef` = Romanian flag behind the window. Both draw
+  on a click-through `Overlay` Toplevel glued to the main window, add an off button to the
+  top bar, and switch the app to its light look while on (`App._extras_changed`). Changing
+  the theme turns a mode off.
 
 ## VALORANT store window (`store.py`)
 - "🛒 Store" (top bar) runs `App.open_store()`, which opens one `store.StoreWindow`
