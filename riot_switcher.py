@@ -37,7 +37,7 @@ import keyring
 from keyring.errors import PasswordDeleteError
 
 APP_NAME = "Riot Account Switcher"
-APP_VERSION = "1.3.0"   # bumped by release.ps1 - must match the GitHub release tag (v1.0.0)
+APP_VERSION = "1.3.1"   # bumped by release.ps1 - must match the GitHub release tag (v1.0.0)
 GITHUB_REPO = "LuKron55/riot-account-switcher"      # "owner/name" of the GitHub repo whose releases hold the exe
 KEYRING_SERVICE = "RiotAccountSwitcher"
 DATA_DIR = Path(os.environ.get("APPDATA", Path.home())) / "RiotAccountSwitcher"
