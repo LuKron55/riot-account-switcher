@@ -15,11 +15,25 @@ from tkinter import ttk
 TEXT_WIDGETS = {"Entry", "TEntry", "TCombobox", "Text", "Spinbox", "TSpinbox"}
 
 
+def _hwnd(win):
+    win.update_idletasks()
+    return ctypes.windll.user32.GetParent(win.winfo_id())
+
+
+def _own(win, owner):
+    """Make owner the Windows owner of win, so win always stays in front of it."""
+    try:
+        set_long = getattr(ctypes.windll.user32, "SetWindowLongPtrW", ctypes.windll.user32.SetWindowLongW)
+        set_long.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+        set_long(_hwnd(win), -8, _hwnd(owner))   # GWLP_HWNDPARENT
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _click_through(win):
     """Let mouse clicks pass through win to whatever is underneath (Windows only)."""
     try:
-        win.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
+        hwnd = _hwnd(win)
         GWL_EXSTYLE = -20
         style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         # layered | transparent (click-through) | tool window (no taskbar) | no-activate
@@ -50,6 +64,7 @@ class Overlay(tk.Toplevel):
         self._follow_id = None
         self._last = None
         self.follow()
+        _own(self, root)
         _click_through(self)
         root.after(50, root.focus_force)
 
@@ -63,12 +78,29 @@ class Overlay(tk.Toplevel):
                    self.root.winfo_rootx(), self.root.winfo_rooty())
             if self.state() == "withdrawn":
                 self.deiconify()
+                _own(self, self.root)
                 _click_through(self)
             if geo != self._last:
                 self.geometry("%dx%d+%d+%d" % geo)
                 self._last = geo
                 self.event_generate("<<Resized>>")
+            self._keep_in_front()
         self._follow_id = self.after(60, self.follow)
+
+    def _keep_in_front(self):
+        """Stack the overlay directly in front of the app window (not above other apps)."""
+        try:
+            u = ctypes.windll.user32
+            u.GetWindow.restype = ctypes.c_void_p
+            u.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]
+            app, me = _hwnd(self.root), _hwnd(self)
+            above = u.GetWindow(app, 3)          # GW_HWNDPREV: the window just in front of the app
+            if above != me:
+                # NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER
+                u.SetWindowPos(me, above or 0, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200)
+        except Exception:  # noqa: BLE001
+            pass
 
     def size(self):
         return max(1, self.root.winfo_width()), max(1, self.root.winfo_height())

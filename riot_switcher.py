@@ -351,6 +351,7 @@ def switch_account(client, data, acc, password, product, status):
         status("Restoring saved session...")
         restore_session(username)
         data["active"] = username
+        acc["last_used"] = int(time.time())
         save_data(data)
         launch_client(client, product)
         if not wait_for_client_window(CLIENT_WINDOW_TIMEOUT):
@@ -364,6 +365,7 @@ def switch_account(client, data, acc, password, product, status):
         # 3. first time for this account: start from a clean, signed-out client
         clear_live_session()
         data["active"] = username
+        acc["last_used"] = int(time.time())
         save_data(data)
         launch_client(client, product)
         status("Waiting for the login screen...")
@@ -568,6 +570,18 @@ class AccountDialog(tk.Toplevel):
         self.destroy()
 
 
+def time_ago(ts):
+    """'just now', '5 minutes ago', '3 hours ago', 'yesterday', '12 days ago'."""
+    secs = max(0, int(time.time() - ts))
+    for size, name in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        n = secs // size
+        if n:
+            if name == "day" and n == 1:
+                return "yesterday"
+            return f"{n} {name}{'s' if n != 1 else ''} ago"
+    return "just now"
+
+
 class Tooltip:
     """A small hint that appears when the mouse rests on a widget."""
 
@@ -648,6 +662,19 @@ class App(tk.Tk):
         self.tree.bind("<Double-1>", lambda e: self.switch())
         self.tree.bind("<Return>", lambda e: self.switch())
         self.tree.bind("<Delete>", lambda e: self.remove())
+        self.tree.bind("<Button-3>", self._row_menu)
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_selection())
+        self.empty_hint = tk.Label(self.tree, text="No accounts yet.\nClick Add (Ctrl+N) to add your first one.",
+                                   justify="center", font=("Segoe UI", 10))
+        self.menu = tk.Menu(self, tearoff=False)
+        self.menu.add_command(label="▶  Switch to this account", command=self.switch)
+        self.menu.add_separator()
+        self.menu.add_command(label="Edit…", command=self.edit, accelerator="F2")
+        self.menu.add_command(label="Open on tracker.gg", command=self.open_tracker)
+        self.menu.add_command(label="Copy Riot ID", command=self.copy_riot_id)
+        self.menu.add_separator()
+        self.menu.add_command(label="Forget session", command=self.forget)
+        self.menu.add_command(label="Remove", command=self.remove, accelerator="Del")
 
         btns = ttk.Frame(self, padding=(10, 0, 10, 6))
         btns.pack(fill="x")
@@ -736,10 +763,48 @@ class App(tk.Tk):
         self.status_var.set(f"{len(accs)} account{'s' if len(accs) != 1 else ''}  ·  "
                             f"{saved} with a saved session")
 
+    def show_selection(self, force=False):
+        """Status bar details for the selected account."""
+        i = self.selected_index()
+        if i is None or self.busy or (getattr(self, "_quiet", False) and not force):
+            return
+        a = self.data["accounts"][i]
+        bits = [a["label"]]
+        if a.get("riot_id"):
+            bits.append(a["riot_id"])
+        bits.append("signed in now" if a["username"] == self.data.get("active")
+                    else f"last used {time_ago(a['last_used'])}" if a.get("last_used")
+                    else "not used yet")
+        bits.append("session saved" if has_session(a["username"]) else "needs to sign in once")
+        self.status_var.set("  ·  ".join(bits))
+
+    def _row_menu(self, event):
+        row = self.tree.identify_row(event.y)
+        if not row:
+            return
+        self.tree.selection_set(row)
+        self.tree.focus(row)
+        acc = self.data["accounts"][int(row)]
+        self.menu.entryconfigure("Copy Riot ID", state="normal" if acc.get("riot_id") else "disabled")
+        try:
+            self.menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            self.menu.grab_release()
+
+    def copy_riot_id(self):
+        i = self.selected_index()
+        if i is None or not self.data["accounts"][i].get("riot_id"):
+            return
+        self.clipboard_clear()
+        self.clipboard_append(self.data["accounts"][i]["riot_id"])
+        self.status_var.set(f"Copied {self.data['accounts'][i]['riot_id']} to the clipboard.")
+
     def _style_rows(self):
         """Subtle zebra stripes for the account list."""
         self.tree.tag_configure("odd", background="#26282d" if self.dark else "#f4f5f7")
         self.tree.tag_configure("even", background=DARK["field"] if self.dark else "#ffffff")
+        self.empty_hint.configure(bg=DARK["field"] if self.dark else "#ffffff",
+                                  fg="#9aa0a6" if self.dark else "#6b6f76")
 
     def _extras_changed(self, light):
         dark = False if light else self.dark
@@ -835,6 +900,8 @@ class App(tk.Tk):
 
     # ---- list helpers
     def refresh(self, select_index=None):
+        self._quiet = True      # selection changes made here shouldn't overwrite the status bar
+        self.after(150, lambda: setattr(self, "_quiet", False))
         if select_index is None:
             select_index = self.selected_index()
         self.tree.delete(*self.tree.get_children())
@@ -847,6 +914,10 @@ class App(tk.Tk):
             iid = str(max(0, min(select_index, len(self.data["accounts"]) - 1)))
             self.tree.selection_set(iid)
             self.tree.focus(iid)
+        if self.data["accounts"]:
+            self.empty_hint.place_forget()
+        else:
+            self.empty_hint.place(relx=0.5, rely=0.55, anchor="center")
 
     def selected_index(self):
         sel = self.tree.selection() if hasattr(self, "tree") else ()
@@ -899,9 +970,13 @@ class App(tk.Tk):
                 self.data["active"] = new
         else:
             set_password(new, r["password"])
-        self.data["accounts"][i] = account_record(r)
+        rec = account_record(r)
+        if acc.get("last_used"):
+            rec["last_used"] = acc["last_used"]
+        self.data["accounts"][i] = rec
         save_data(self.data)
         self.refresh(i)
+        self.show_selection(force=True)
         return True
 
     def open_store(self):

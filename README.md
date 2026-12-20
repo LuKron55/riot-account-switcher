@@ -64,8 +64,10 @@ somewhere unusual, use **Client path…** to point to `RiotClientServices.exe`.
 The **●** marks the account that's signed in right now. **Forget session** makes an account
 sign in again next time. **↑ / ↓** change the order of the list.
 
-Hover over any button for a hint. Keyboard shortcuts: **Enter** switches, **Ctrl+N** adds,
-**F2** edits, **Delete** removes, and **Ctrl+↑ / Ctrl+↓** move the selected account. The
+Click an account to see its details in the status bar, including when you last used it.
+Right-click an account for a quick menu (switch, edit, tracker.gg, copy Riot ID, forget session,
+remove). Hover over any button for a hint. Keyboard shortcuts: **Enter** switches, **Ctrl+N**
+adds, **F2** edits, **Delete** removes, and **Ctrl+↑ / Ctrl+↓** move the selected account. The
 window remembers its size and position.
 
 ### VALORANT store

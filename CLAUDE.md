@@ -86,6 +86,14 @@ is `C:\Riot Games\Riot Client\RiotClientServices.exe`.
   on a click-through `Overlay` Toplevel glued to the main window, add an off button to the
   top bar, and switch the app to its light look while on (`App._extras_changed`). Changing
   the theme turns a mode off.
+- v1.3.2: fixed the overlay hiding behind the main window in normal use (it only showed
+  when the window was always-on-top, which is how 1.3.1 was tested). `Overlay` now sets the
+  app as its Windows owner and `_keep_in_front()` restacks it directly in front of the app
+  on every follow tick. Test the modes in a normal window and click into it. Also: right-click
+  menu on accounts, status-bar details for the selected account (`show_selection()`),
+  `last_used` per account (set on switch, kept on edit, shown with `time_ago()`), and a
+  hint inside the empty list. `refresh()` sets `_quiet` briefly so its selection events
+  don't overwrite status messages.
 
 ## VALORANT store window (`store.py`)
 - "🛒 Store" (top bar) runs `App.open_store()`, which opens one `store.StoreWindow`
